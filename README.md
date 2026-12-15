@@ -15,7 +15,7 @@ call runs the whole chain.
 ## Install
 
 ```bash
-pip install shaly            # core: numpy, pandas, lasio
+pip install shaly            # core: numpy, pandas, scipy, lasio
 pip install "shaly[plot]"    # + matplotlib plots
 ```
 
@@ -58,6 +58,7 @@ fit = sh.pickett_fit(water["RT"], water["PHIT"], m=2.0)   # Rw from the Sw = 1 l
 | Water saturation | `sw_archie`, `sw_simandoux` (classic / modified, any *n*), `sw_indonesia` |
 | Net pay | `Cutoffs`, `apply_cutoffs`, `summarize`, `summarize_zones` |
 | Workflow & plots | `interpret`, `Parameters`, `plotting.log_plot`, `plotting.pickett_plot` |
+| Uncertainty (v0.2) | `run_monte_carlo`, `tornado`, `sample_parameters`, `Fixed` / `Uniform` / `Triangular` / `Normal` / `LogNormal`, `plotting.mc_plot`, `plotting.tornado_plot` |
 
 All functions accept scalars, NumPy arrays or pandas Series, keep the Series
 index, propagate NaN, and clip results to physical ranges.
@@ -84,6 +85,45 @@ compares both on the same Volve inputs:
 See [`examples/volve_demo.ipynb`](examples/volve_demo.ipynb) for the full workflow:
 Pickett-plot Rw, interpretation, model-gap analysis and net pay by model.
 
+## Net pay with uncertainty (v0.2)
+
+Interpretation parameters are estimates, so `shaly.uncertainty` turns them into
+distributions and runs the whole workflow as a Monte Carlo simulation. The output is
+**P90 / P50 / P10** net pay and hydrocarbon pore thickness
+(HCPT = Σ h·PHIE·(1−Sw), the hydrocarbon pore volume per unit area).
+
+```python
+dists = {
+    "m": sh.Triangular(1.8, 2.0, 2.2),
+    "n": sh.Triangular(1.8, 2.0, 2.4),
+    "rw": sh.LogNormal(median=0.0185, high_low_ratio=2.0),
+    "gr_shale": sh.Triangular(70, 80, 100),
+    "vsh_max": sh.Triangular(0.3, 0.4, 0.5),   # cutoffs can be uncertain too
+}
+res = sh.run_monte_carlo(zone, base, dists, n=2000, correlations={("m", "n"): 0.6}, seed=42)
+res.percentiles()                       # P90 (low), P50, P10 (high) of every output
+sh.tornado(zone, base, dists)           # one-at-a-time sensitivity
+res.rank_correlation("hc_column")       # global sensitivity
+```
+
+Design choices:
+
+* **One parameter draw per realisation, applied to the whole zone.** m, n and Rw are
+  systematic: if they are wrong, they are wrong everywhere. Redrawing them at every depth
+  lets errors cancel and makes the spread roughly 10× too narrow on the Volve example.
+* **Correlated inputs.** Rank correlations (e.g. m–n) are imposed with a Gaussian
+  copula, which keeps every marginal distribution exactly.
+* **Industry percentile convention.** P90 is the low case and P10 the high case.
+* **Scope.** This is in-well net pay / HCPT uncertainty, not a reserves estimate.
+
+![Monte Carlo net pay and HCPT](docs/images/volve_mc_distributions.png)
+![Tornado chart](docs/images/volve_tornado.png)
+
+On the Volve Hugin oil leg, the GR clean/shale picks and the Vsh cutoff move HCPT more
+than Rw, m or n. In a shaly sand, the shale-volume picks drive more of the uncertainty
+than the Archie parameters do. See
+[`examples/volve_uncertainty.ipynb`](examples/volve_uncertainty.ipynb).
+
 ## Relationship to other packages
 
 * **lasio**: LAS reading/writing. `shaly` depends on it and does not reimplement it.
@@ -104,12 +144,11 @@ pytest
 ruff check src tests
 ```
 
-## Roadmap (v0.2)
+## Roadmap
 
 * Shaly-sand-aware Rw estimation and an interactive Pickett plot
 * Waxman-Smits / dual-water
 * Lithology from density-neutron-PEF crossplots
-* Monte Carlo uncertainty on Sw and net pay
 
 ## License
 

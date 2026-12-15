@@ -7,7 +7,7 @@ import pandas as pd
 
 from .resistivity import PickettFit
 
-__all__ = ["log_plot", "pickett_plot"]
+__all__ = ["log_plot", "mc_plot", "pickett_plot", "tornado_plot"]
 
 
 def _plt():
@@ -119,4 +119,61 @@ def pickett_plot(
     ax.set_xlabel("Rt (ohm.m)")
     ax.set_ylabel("Porosity (v/v)")
     ax.grid(which="both", alpha=0.3)
+    return ax
+
+
+_LABELS = {
+    "net_pay": "Net pay (m)",
+    "net_res": "Net reservoir (m)",
+    "hc_column": "HC pore thickness, HCPT (m)",
+    "ntg_pay": "Net-to-gross (pay)",
+    "phie_pay": "Average PHIE over pay",
+    "sw_pay": "Average Sw over pay",
+    "vsh_pay": "Average Vsh over pay",
+}
+
+
+def mc_plot(result, output: str = "hc_column", bins: int = 40, ax=None):
+    """Histogram plus exceedance curve of one Monte Carlo output, with P90/P50/P10 marked."""
+    plt = _plt()
+    if ax is None:
+        _, ax = plt.subplots(figsize=(7, 4.5))
+    x = result.outputs[output].to_numpy(float)
+    ax.hist(x, bins=bins, color="#3a87c8", alpha=0.55, edgecolor="white", linewidth=0.4)
+    ax.set_xlabel(_LABELS.get(output, output))
+    ax.set_ylabel("Realisations")
+    twin = ax.twinx()
+    xs = np.sort(x)
+    twin.plot(xs, 1.0 - np.arange(1, xs.size + 1) / xs.size, color="#222222", lw=1.4)
+    twin.set_ylim(0, 1.02)
+    twin.set_ylabel("Probability of exceeding")
+    pct = result.percentiles([output]).loc[output]
+    for key, color in (("P90", "#d95f02"), ("P50", "#222222"), ("P10", "#1b9e77")):
+        ax.axvline(pct[key], color=color, ls="--", lw=1.1)
+        ax.text(pct[key], ax.get_ylim()[1] * 0.97, f" {key}\n {pct[key]:.2f}", color=color,
+                va="top", fontsize=8)
+    ax.grid(alpha=0.3)
+    return ax
+
+
+def tornado_plot(table: pd.DataFrame, output: str = "hc_column", ax=None):
+    """Tornado chart from :func:`shaly.uncertainty.tornado`."""
+    plt = _plt()
+    t = table.iloc[::-1]
+    if ax is None:
+        _, ax = plt.subplots(figsize=(7, 0.45 * len(t) + 1.2))
+    base = float(t["base"].iloc[0])
+    y = np.arange(len(t))
+    lo = t["output_at_low"].to_numpy() - base
+    hi = t["output_at_high"].to_numpy() - base
+    ax.barh(y, lo, left=base, color="#d95f02", alpha=0.8, label="input at its 10th percentile")
+    ax.barh(y, hi, left=base, color="#1b9e77", alpha=0.8, label="input at its 90th percentile")
+    ax.set_yticks(y)
+    ax.set_yticklabels(
+        [f"{p}  [{a:.3g} – {b:.3g}]" for p, a, b in zip(t["parameter"], t["input_low"], t["input_high"])]
+    )
+    ax.axvline(base, color="k", lw=0.8)
+    ax.set_xlabel(_LABELS.get(output, output))
+    ax.legend(fontsize=8, loc="lower right")
+    ax.grid(axis="x", alpha=0.3)
     return ax
