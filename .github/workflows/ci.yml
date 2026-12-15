@@ -16,4 +16,4 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - run: pip install -e ".[dev]"
       - run: ruff check src tests
-      - run: pytest --cov=petrointerp --cov-report=term-missing
+      - run: pytest --cov=shaly --cov-report=term-missing

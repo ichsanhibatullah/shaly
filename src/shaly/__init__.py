@@ -1,4 +1,4 @@
-"""petrointerp: deterministic well-log interpretation on top of lasio.
+"""shaly: deterministic well-log interpretation on top of lasio.
 
 Shale volume, porosity, water saturation (Archie, Simandoux, Indonesia),
 cutoffs and net pay, as plain vectorised functions plus a one-call workflow.
