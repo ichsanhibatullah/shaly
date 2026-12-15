@@ -1,6 +1,16 @@
 # Changelog
 
-## 0.1.0 (unreleased)
+## 0.2.0 (unreleased)
+- New `shaly.uncertainty` module: Monte Carlo net pay and hydrocarbon pore thickness with P90/P50/P10.
+  - Distributions: `Fixed`, `Uniform`, `Triangular`, `Normal` (optionally truncated), `LogNormal`.
+  - Correlated sampling (rank correlation via Gaussian copula), e.g. m–n.
+  - Any numeric `Parameters` field or cutoff can be uncertain; one draw per realisation per zone.
+  - `tornado()` one-at-a-time sensitivity and `rank_correlation()` global sensitivity.
+  - `plotting.mc_plot` (histogram + exceedance) and `plotting.tornado_plot`.
+- Volve 15/9-19 SR uncertainty notebook, including per-zone vs per-depth sampling comparison.
+- scipy is now a dependency.
+
+## 0.1.0 (2026-12-15)
 - LAS I/O through lasio, with mnemonic standardisation (`read_las`, `write_las`).
 - Shale volume from GR: linear, Larionov (Tertiary / older), Clavier, Steiber.
 - Porosity: density, Wyllie sonic, neutron-density (average / RMS), effective porosity.
