@@ -1,4 +1,4 @@
-"""Matplotlib plots: log layout and Pickett plot. Requires ``pip install petrointerp[plot]``."""
+"""Matplotlib plots: log layout and Pickett plot. Requires ``pip install shaly[plot]``."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ def _plt():
     try:
         import matplotlib.pyplot as plt
     except ImportError as e:  # pragma: no cover
-        raise ImportError("plotting needs matplotlib: pip install petrointerp[plot]") from e
+        raise ImportError("plotting needs matplotlib: pip install shaly[plot]") from e
     return plt
 
 

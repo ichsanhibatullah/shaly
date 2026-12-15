@@ -1,6 +1,6 @@
 """LAS input/output built on `lasio <https://github.com/kinverarity1/lasio>`_.
 
-petrointerp does not parse LAS itself: lasio reads the file, and this module
+shaly does not parse LAS itself: lasio reads the file, and this module
 maps vendor mnemonics to a small set of standard curve names so the
 interpretation functions can find them.
 """

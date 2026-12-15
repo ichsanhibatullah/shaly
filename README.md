@@ -1,8 +1,8 @@
-# petrointerp
+# shaly
 
 **Deterministic well-log interpretation for Python, built on top of [lasio](https://github.com/kinverarity1/lasio).**
 
-lasio reads your LAS files. `petrointerp` turns the curves into a petrophysical
+lasio reads your LAS files. `shaly` turns the curves into a petrophysical
 interpretation: shale volume, porosity, water saturation with the three classic
 models (Archie, Simandoux and the Indonesia equation), cutoffs and net pay.
 Every equation is a plain, vectorised function you can test and read, and one
@@ -13,36 +13,36 @@ call runs the whole chain.
 ## Install
 
 ```bash
-pip install petrointerp            # core: numpy, pandas, lasio
-pip install "petrointerp[plot]"    # + matplotlib plots
+pip install shaly            # core: numpy, pandas, lasio
+pip install "shaly[plot]"    # + matplotlib plots
 ```
 
 ## Quick start
 
 ```python
-import petrointerp as pi
+import shaly as sh
 
-df, las = pi.read_las("15-9-19_SR_COMP.LAS")       # DEN->RHOB, NEU->NPHI, RDEP->RT ...
+df, las = sh.read_las("15-9-19_SR_COMP.LAS")       # DEN->RHOB, NEU->NPHI, RDEP->RT ...
 
-params = pi.Parameters(
+params = sh.Parameters(
     rw=0.0185, a=1, m=2, n=2,
     gr_clean=15, gr_shale=80, vsh_method="larionov_older",
     neutron_in_percent=True,
     sw_models=("archie", "simandoux", "indonesia"),
     cutoff_model="indonesia",
-    cutoffs=pi.Cutoffs(vsh_max=0.4, phi_min=0.10, sw_max=0.5),
+    cutoffs=sh.Cutoffs(vsh_max=0.4, phi_min=0.10, sw_max=0.5),
 )
-out = pi.interpret(df.loc[4250:4500], params)       # adds VSH, PHIT, PHIE, SW_*, PAY_FLAG
-print(pi.summarize(out.loc[4300:4345]))             # gross, net pay, N/G, PHIE, Sw, HC column
+out = sh.interpret(df.loc[4250:4500], params)       # adds VSH, PHIT, PHIE, SW_*, PAY_FLAG
+print(sh.summarize(out.loc[4300:4345]))             # gross, net pay, N/G, PHIE, Sw, HC column
 ```
 
 Or use the functions directly:
 
 ```python
-vsh = pi.vsh_larionov_tertiary(df["GR"], 20, 120)
-phie = pi.phi_effective(pi.phi_neutron_density(pi.phi_density(df["RHOB"]), df["NPHI"] / 100), vsh, None)
-sw = pi.sw_indonesia(df["RT"], phie, vsh, rw=0.05, rsh=2.0)
-fit = pi.pickett_fit(water["RT"], water["PHIT"], m=2.0)   # Rw from the Sw = 1 line
+vsh = sh.vsh_larionov_tertiary(df["GR"], 20, 120)
+phie = sh.phi_effective(sh.phi_neutron_density(sh.phi_density(df["RHOB"]), df["NPHI"] / 100), vsh, None)
+sw = sh.sw_indonesia(df["RT"], phie, vsh, rw=0.05, rsh=2.0)
+fit = sh.pickett_fit(water["RT"], water["PHIT"], m=2.0)   # Rw from the Sw = 1 line
 ```
 
 ## What's included
@@ -84,8 +84,8 @@ Pickett-plot Rw, interpretation, model-gap analysis and net pay by model.
 
 ## Relationship to other packages
 
-* **lasio**: LAS reading/writing. `petrointerp` depends on it and does not reimplement it.
-* **welly**: well and curve objects, plotting, data-quality tests. `petrointerp` works on plain
+* **lasio**: LAS reading/writing. `shaly` depends on it and does not reimplement it.
+* **welly**: well and curve objects, plotting, data-quality tests. `shaly` works on plain
   DataFrames, so `welly.Well.df()` output can be passed straight to `interpret()`.
 * **petropy**: similar goal, but no longer maintained.
 

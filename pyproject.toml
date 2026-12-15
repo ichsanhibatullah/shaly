@@ -3,7 +3,7 @@ requires = ["hatchling>=1.24"]
 build-backend = "hatchling.build"
 
 [project]
-name = "petrointerp"
+name = "shaly"
 version = "0.1.0"
 description = "Deterministic well-log interpretation on top of lasio: Vsh, porosity, Archie / Simandoux / Indonesia Sw, cutoffs and net pay."
 readme = "README.md"
@@ -26,10 +26,10 @@ plot = ["matplotlib>=3.5"]
 dev = ["pytest>=7", "pytest-cov", "matplotlib>=3.5", "ruff"]
 
 [project.urls]
-Homepage = "https://github.com/<your-user>/petrointerp"
+Homepage = "https://github.com/<your-user>/shaly"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/petrointerp"]
+packages = ["src/shaly"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

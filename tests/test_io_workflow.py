@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-import petrointerp as pi
+import shaly as sh
 
 LAS_TEXT = """~VERSION INFORMATION
  VERS.   2.0 : CWLS LOG ASCII STANDARD - VERSION 2.0
@@ -36,7 +36,7 @@ def las_path(tmp_path):
 
 
 def test_read_las_standardizes(las_path):
-    df, las = pi.read_las(las_path)
+    df, las = sh.read_las(las_path)
     assert {"GR", "RHOB", "NPHI", "RT"} <= set(df.columns)
     assert las.well["WELL"].value == "SYNTH-1"
     assert np.isnan(df.loc[1004.0, "NPHI"])
@@ -44,15 +44,15 @@ def test_read_las_standardizes(las_path):
 
 def test_standardize_keeps_existing_and_unknown():
     df = pd.DataFrame(columns=["GR", "SGR", "ild", "FOO"])
-    out, mapping = pi.standardize_curves(df)
+    out, mapping = sh.standardize_curves(df)
     assert mapping == {"ild": "RT"}
     assert list(out.columns) == ["GR", "SGR", "RT", "FOO"]
 
 
 def test_interpret_end_to_end(las_path, tmp_path):
-    df, las = pi.read_las(las_path)
-    params = pi.Parameters(rw=0.05, gr_clean=20, gr_shale=120, neutron_in_percent=True, rsh=2.0)
-    out = pi.interpret(df, params)
+    df, las = sh.read_las(las_path)
+    params = sh.Parameters(rw=0.05, gr_clean=20, gr_shale=120, neutron_in_percent=True, rsh=2.0)
+    out = sh.interpret(df, params)
     for c in ["VSH", "PHID", "PHIN", "PHIT", "PHIE", "SW_ARCHIE", "SW_SIMANDOUX", "SW_INDONESIA", "SW"]:
         assert c in out
     assert out.loc[1000.0, "VSH"] == pytest.approx(0.0)
@@ -62,14 +62,14 @@ def test_interpret_end_to_end(las_path, tmp_path):
     assert out.attrs["params"]["rsh"] == 2.0
     # round-trip to LAS
     path = tmp_path / "out.las"
-    pi.write_las(out[["GR", "VSH", "PHIE", "SW"]], path, template=las)
-    back, _ = pi.read_las(path, standardize=False)
+    sh.write_las(out[["GR", "VSH", "PHIE", "SW"]], path, template=las)
+    back, _ = sh.read_las(path, standardize=False)
     np.testing.assert_allclose(back["VSH"], out["VSH"], atol=1e-4)
 
 
 def test_interpret_picks_parameters(las_path):
-    df, _ = pi.read_las(las_path)
-    out = pi.interpret(df, pi.Parameters(rw=0.05, neutron_in_percent=True))
+    df, _ = sh.read_las(las_path)
+    out = sh.interpret(df, sh.Parameters(rw=0.05, neutron_in_percent=True))
     p = out.attrs["params"]
     assert p["gr_clean"] < p["gr_shale"]
     assert p["rsh"] > 0
@@ -77,7 +77,7 @@ def test_interpret_picks_parameters(las_path):
 
 def test_pick_rsh_needs_shale():
     with pytest.raises(ValueError):
-        pi.pick_rsh(pd.Series([1.0, 2.0]), pd.Series([0.1, 0.2]))
+        sh.pick_rsh(pd.Series([1.0, 2.0]), pd.Series([0.1, 0.2]))
 
 
 def test_plots_smoke(las_path):
@@ -85,11 +85,11 @@ def test_plots_smoke(las_path):
     import matplotlib
 
     matplotlib.use("Agg")
-    from petrointerp.plotting import log_plot, pickett_plot
+    from shaly.plotting import log_plot, pickett_plot
 
-    df, _ = pi.read_las(las_path)
-    out = pi.interpret(df, pi.Parameters(rw=0.05, gr_clean=20, gr_shale=120, neutron_in_percent=True, rsh=2.0))
+    df, _ = sh.read_las(las_path)
+    out = sh.interpret(df, sh.Parameters(rw=0.05, gr_clean=20, gr_shale=120, neutron_in_percent=True, rsh=2.0))
     fig, _ = log_plot(out, title="synth")
-    fit = pi.pickett_fit(out["RT"], out["PHIE"], m=2.0)
+    fit = sh.pickett_fit(out["RT"], out["PHIE"], m=2.0)
     pickett_plot(out["RT"], out["PHIE"], fit=fit)
     assert fig is not None
