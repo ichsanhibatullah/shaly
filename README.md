@@ -1,5 +1,7 @@
 # shaly
 
+[![CI](https://github.com/ichsanhibatullah/shaly/actions/workflows/ci.yml/badge.svg)](https://github.com/ichsanhibatullah/shaly/actions/workflows/ci.yml)
+
 **Deterministic well-log interpretation for Python, built on top of [lasio](https://github.com/kinverarity1/lasio).**
 
 lasio reads your LAS files. `shaly` turns the curves into a petrophysical

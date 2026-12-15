@@ -26,7 +26,7 @@ plot = ["matplotlib>=3.5"]
 dev = ["pytest>=7", "pytest-cov", "matplotlib>=3.5", "ruff"]
 
 [project.urls]
-Homepage = "https://github.com/<your-user>/shaly"
+Homepage = "https://github.com/ichsanhibatullah/shaly"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/shaly"]
