@@ -93,3 +93,38 @@ def test_plots_smoke(las_path):
     fit = sh.pickett_fit(out["RT"], out["PHIE"], m=2.0)
     pickett_plot(out["RT"], out["PHIE"], fit=fit)
     assert fig is not None
+
+
+def test_standardize_handles_lasio_duplicate_suffixes():
+    df = pd.DataFrame(columns=["GR:2", "GR:1", "TNPH:1", "RHOZ", "RLA5:1", "RT_HRLT:1"])
+    out, mapping = sh.standardize_curves(df)
+    assert mapping["GR:1"] == "GR"
+    assert mapping["TNPH:1"] == "NPHI"
+    assert mapping["RHOZ"] == "RHOB"
+    assert mapping["RT_HRLT:1"] == "RT"
+    assert "GR:2" in out.columns
+
+
+def test_standardize_sandstone_neutron():
+    _, mapping = sh.standardize_curves(pd.DataFrame(columns=["NPHI_LIM", "NPHI_SAN", "RLA5"]))
+    assert mapping == {"NPHI_SAN": "NPHI", "RLA5": "RT"}
+
+
+def test_read_las_feet_to_metres_and_sorted(tmp_path):
+    text = LAS_TEXT.replace("STRT.M  1000.0", "STRT.F  1004.0").replace("STOP.M  1004.0", "STOP.F  1000.0")
+    text = text.replace("STEP.M  1.0", "STEP.F  -1.0").replace("DEPT.M", "DEPT.F")
+    body, data = text.split("~A\n")
+    rows = data.strip().splitlines()[::-1]
+    p = tmp_path / "ft.las"
+    p.write_text(body + "~A\n" + "\n".join(rows) + "\n")
+    df, _ = sh.read_las(p, depth_unit="m")
+    assert df.index.is_monotonic_increasing
+    assert df.index[0] == pytest.approx(1000.0 * 0.3048)
+    with pytest.raises(ValueError):
+        sh.read_las(p, depth_unit="km")
+
+
+def test_standardize_skips_empty_columns():
+    df = pd.DataFrame({"RT:1": [np.nan, np.nan], "RT_HRLT:1": [1.0, 2.0], "GR": [50.0, 60.0]})
+    _, mapping = sh.standardize_curves(df)
+    assert mapping == {"RT_HRLT:1": "RT"}

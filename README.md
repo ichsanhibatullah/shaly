@@ -124,6 +124,22 @@ than Rw, m or n. In a shaly sand, the shale-volume picks drive more of the uncer
 than the Archie parameters do. See
 [`examples/volve_uncertainty.ipynb`](examples/volve_uncertainty.ipynb).
 
+## Tested on other basins
+
+shaly was built on Volve, so it was also run blind on two open wells from different basins,
+with no changes to the methods:
+
+| Well | Basin | Result |
+|---|---|---|
+| L5-8 (NLOG, 1999) | Southern North Sea, Netherlands | Main sand comes out water-bearing (Sw 0.80–0.85) with every model; the only "pay" sits in a washout. In salt-saturated brine, Indonesia gives a *lower* Sw than Simandoux, the opposite of Volve. |
+| Kennetcook #2 (2007) | Windsor Block, Nova Scotia | The Horton shale is resistive (Rt ≈ 240 Ω·m, gas-charged); sand cutoffs reject it. Shaly-sand models assume conductive shale, so shale gas is out of scope. |
+
+![Simandoux vs Indonesia flip](docs/images/model_flip.png)
+
+Running real-world files also fixed LAS handling for duplicate mnemonics (`GR:1`), empty
+curves, depths in feet, bottom-up logging and sandstone-calibrated neutron curves (v0.2.1).
+See [`examples/other_basins.ipynb`](examples/other_basins.ipynb).
+
 ## Relationship to other packages
 
 * **lasio**: LAS reading/writing. `shaly` depends on it and does not reimplement it.
