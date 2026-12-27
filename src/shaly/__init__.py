@@ -38,7 +38,7 @@ from .vshale import (
 )
 from .workflow import Parameters, interpret, pick_gr_endpoints, pick_rsh
 
-__version__ = "0.2.0"
+__version__ = "0.2.1"
 
 __all__ = [
     "Cutoffs",

@@ -1,6 +1,15 @@
 # Changelog
 
-## 0.2.0 (unreleased)
+## 0.2.1 (unreleased)
+- `standardize_curves` handles lasio duplicate mnemonics (`GR:1`, `RT:2`), preferring the plain
+  name and then the lowest suffix, and skips curves that are entirely null.
+- `read_las(depth_unit="m"|"ft")` converts depth units and always returns depth increasing,
+  so bottom-up logged files work.
+- New aliases: `ECGR` (GR), `NPHI_SAN` / `TNPH_SAN` (NPHI), `RT_HRLT` (RT).
+- New notebook `examples/other_basins.ipynb`: blind test on L5-8 (Dutch North Sea) and
+  Kennetcook #2 (Nova Scotia).
+
+## 0.2.0 (2026-12-15)
 - New `shaly.uncertainty` module: Monte Carlo net pay and hydrocarbon pore thickness with P90/P50/P10.
   - Distributions: `Fixed`, `Uniform`, `Triangular`, `Normal` (optionally truncated), `LogNormal`.
   - Correlated sampling (rank correlation via Gaussian copula), e.g. m–n.
