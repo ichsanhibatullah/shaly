@@ -10,7 +10,9 @@ import pandas as pd
 from . import porosity, saturation, vshale
 from .netpay import Cutoffs, apply_cutoffs
 
-__all__ = ["Parameters", "interpret", "pick_gr_endpoints", "pick_rsh"]
+__all__ = ["Parameters", "interpret", "pick_gr_endpoints", "pick_phit_shale", "pick_rsh"]
+
+CEC_MODELS = ("waxman_smits", "dual_water")
 
 
 @dataclass
@@ -19,6 +21,11 @@ class Parameters:
 
     ``gr_clean``/``gr_shale``/``rsh`` left as ``None`` are picked from the
     data (see :func:`pick_gr_endpoints` and :func:`pick_rsh`).
+
+    The cation-exchange models (``"waxman_smits"``, ``"dual_water"`` in
+    ``sw_models``) also use ``temp_c`` (formation temperature, for B) or
+    ``b`` directly, and ``phit_shale_total``, the total porosity of the wet
+    shale (picked as the median PHIT where Vsh >= 0.8 when ``None``).
     """
 
     rw: float
@@ -35,6 +42,9 @@ class Parameters:
     phit_shale: float | None = 0.0
     rsh: float | None = None
     sw_models: tuple[str, ...] = ("archie", "simandoux", "indonesia")
+    temp_c: float | None = None
+    b: float | None = None
+    phit_shale_total: float | None = None
     cutoff_model: str = "indonesia"
     cutoffs: Cutoffs = field(default_factory=Cutoffs)
 
@@ -56,6 +66,14 @@ def pick_rsh(rt: pd.Series, vsh: pd.Series, vsh_min: float = 0.8) -> float:
     return float(sel.median())
 
 
+def pick_phit_shale(phit: pd.Series, vsh: pd.Series, vsh_min: float = 0.8) -> float:
+    """Total porosity of the wet shale as the median PHIT where ``Vsh >= vsh_min``."""
+    sel = phit[(vsh >= vsh_min) & phit.notna() & (phit > 0)]
+    if sel.empty:
+        raise ValueError(f"no samples with Vsh >= {vsh_min}; pass phit_shale_total explicitly")
+    return float(sel.median())
+
+
 def interpret(
     df: pd.DataFrame,
     params: Parameters,
@@ -67,7 +85,10 @@ def interpret(
     """Run Vsh -> porosity -> Sw -> cutoffs on ``df`` and return a new frame.
 
     Added columns: ``VSH``, ``PHID``, ``PHIN``, ``PHIT``, ``PHIE``,
-    ``SW_<MODEL>`` for each model in ``params.sw_models``, ``SW`` (the model
+    ``SW_<MODEL>`` for each model in ``params.sw_models`` (Waxman-Smits: total
+    saturation; dual water: effective saturation ``(Swt - Swb) / (1 - Swb)``;
+    ``SWT_<MODEL>``, ``SWB`` and ``QV`` hold total saturation, bound-water
+    saturation and Qv), ``SW`` (the model
     named by ``params.cutoff_model``), ``RES_FLAG`` and ``PAY_FLAG``. Picked
     parameters are stored in ``out.attrs['params']``.
     """
@@ -89,8 +110,41 @@ def interpret(
     if p.rsh is None and any(mdl != "archie" for mdl in p.sw_models):
         p.rsh = pick_rsh(out[rt], out["VSH"])
 
+    if any(mdl in CEC_MODELS for mdl in p.sw_models):
+        if p.phit_shale_total is None:
+            p.phit_shale_total = pick_phit_shale(out["PHIT"], out["VSH"])
+        swb = saturation.swb_from_vsh(out["VSH"], out["PHIT"], p.phit_shale_total)
+        out["SWB"] = swb
+
     common = {"rt": out[rt], "phi": out["PHIE"], "rw": p.rw, "a": p.a, "m": p.m, "n": p.n}
     for mdl in p.sw_models:
+        if mdl in CEC_MODELS:
+            if mdl == "waxman_smits":
+                if p.b is None:
+                    if p.temp_c is None:
+                        raise ValueError("waxman_smits needs Parameters.temp_c or Parameters.b")
+                    p.b = saturation.b_juhasz(p.rw, p.temp_c)
+                qv = saturation.qv_from_shale(
+                    out["VSH"], out["PHIT"], p.rsh, p.phit_shale_total, p.rw, p.b, a=p.a, m=p.m
+                )
+                out["QV"] = qv
+                swt = saturation.sw_waxman_smits(
+                    out[rt], out["PHIT"], p.rw, qv, b=p.b, a=p.a, m=p.m, n=p.n
+                )
+            else:
+                rwb = saturation.rwb_from_shale(p.rsh, p.phit_shale_total, a=p.a, m=p.m)
+                out.attrs["rwb"] = rwb
+                swt = saturation.sw_dual_water(
+                    out[rt], out["PHIT"], p.rw, rwb, swb, a=p.a, m=p.m, n=p.n
+                )
+            out[f"SWT_{mdl.upper()}"] = swt
+            if mdl == "waxman_smits":
+                out["SW_WAXMAN_SMITS"] = swt  # Waxman-Smits is a total-porosity model
+            else:
+                # dual water: effective saturation Swe = (Swt - Swb) / (1 - Swb)
+                sweff = ((swt - swb) / (1.0 - swb)).where(swb < 1.0, 1.0).clip(0.0, 1.0)
+                out["SW_DUAL_WATER"] = sweff
+            continue
         kw = dict(common)
         if mdl != "archie":
             kw.update({"vsh": out["VSH"], "rsh": p.rsh})
