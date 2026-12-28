@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.0 (unreleased)
+## 0.3.0 (2026-12-28)
 - **Waxman-Smits and dual water.** `sw_waxman_smits` (Newton, total porosity, B from `b_juhasz`
   or given), `sw_dual_water` (total or effective saturation), with helpers `qv_from_cec`,
   `qv_from_shale` (normalised Qv from logs, Juhasz 1981), `swb_from_vsh` and `rwb_from_shale`.
