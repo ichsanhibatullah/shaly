@@ -5,8 +5,9 @@
 **Deterministic well-log interpretation for Python, built on top of [lasio](https://github.com/kinverarity1/lasio).**
 
 lasio reads your LAS files. `shaly` turns the curves into a petrophysical
-interpretation: shale volume, porosity, water saturation with the three classic
-models (Archie, Simandoux and the Indonesia equation), cutoffs and net pay.
+interpretation: shale volume, porosity, water saturation with five models
+(Archie, Simandoux, Indonesia, Waxman-Smits and dual water), shaly-sand-aware Rw,
+cutoffs, net pay with uncertainty, and physics-based features for machine learning.
 Every equation is a plain, vectorised function you can test and read, and one
 call runs the whole chain.
 
@@ -17,6 +18,7 @@ call runs the whole chain.
 ```bash
 pip install shaly            # core: numpy, pandas, scipy, lasio
 pip install "shaly[plot]"    # + matplotlib plots
+pip install "shaly[interactive]"  # + plotly interactive Pickett plot
 ```
 
 ## Quick start
@@ -54,10 +56,12 @@ fit = sh.pickett_fit(water["RT"], water["PHIT"], m=2.0)   # Rw from the Sw = 1 l
 | LAS I/O (via lasio) | `read_las`, `write_las`, `standardize_curves` |
 | Shale volume | `gamma_ray_index`, `vsh_linear`, `vsh_larionov_tertiary`, `vsh_larionov_older`, `vsh_clavier`, `vsh_steiber` |
 | Porosity | `phi_density`, `phi_sonic_wyllie`, `phi_neutron_density` (average / RMS), `phi_effective` |
-| Formation water | `rwa`, `rw_from_rwa`, `pickett_fit`, `rw_temperature_correction` (Arps) |
-| Water saturation | `sw_archie`, `sw_simandoux` (classic / modified, any *n*), `sw_indonesia` |
+| Formation water | `rwa`, `rw_from_rwa`, `pickett_fit`, `rw_temperature_correction` (Arps); v0.3: `rw_shaly`, `estimate_rw`, `rt_shale_corrected` |
+| Water saturation | `sw_archie`, `sw_simandoux` (classic / modified, any *n*), `sw_indonesia`; v0.3: `sw_waxman_smits`, `sw_dual_water`, `b_juhasz`, `qv_from_cec`, `qv_from_shale`, `swb_from_vsh`, `rwb_from_shale` |
 | Net pay | `Cutoffs`, `apply_cutoffs`, `summarize`, `summarize_zones` |
 | Workflow & plots | `interpret`, `Parameters`, `plotting.log_plot`, `plotting.pickett_plot` |
+| Interactive (v0.3) | `plotting.pickett_interactive` (plotly: Rw slider, raw / shale-corrected Rt) |
+| ML features (v0.3) | `physics_features`, `add_physics_features` |
 | Uncertainty (v0.2) | `run_monte_carlo`, `tornado`, `sample_parameters`, `Fixed` / `Uniform` / `Triangular` / `Normal` / `LogNormal`, `plotting.mc_plot`, `plotting.tornado_plot` |
 
 All functions accept scalars, NumPy arrays or pandas Series, keep the Series
@@ -71,8 +75,13 @@ index, propagate NaN, and clip results to physical ranges.
 | Simandoux (1963) | $\dfrac{1}{R_t} = \dfrac{\phi^m S_w^n}{a R_w} + \dfrac{V_{sh} S_w}{R_{sh}}$ (modified: divide the first term by $1-V_{sh}$) |
 | Indonesia (Poupon & Leveaux, 1971) | $\dfrac{1}{\sqrt{R_t}} = \left[\dfrac{V_{sh}^{\,1 - V_{sh}/2}}{\sqrt{R_{sh}}} + \dfrac{\phi^{m/2}}{\sqrt{a R_w}}\right] S_w^{n/2}$ |
 
-Both shaly-sand models reduce exactly to Archie when $V_{sh}=0$; the test suite checks this,
-and checks that every returned Sw satisfies its own equation.
+| Waxman-Smits (1968) | $\dfrac{1}{R_t} = \dfrac{\phi_t^{m^*} S_{wt}^{n^*}}{a}\left(\dfrac{1}{R_w} + \dfrac{B\,Q_v}{S_{wt}}\right)$ |
+| Dual water (Clavier et al., 1984) | $\dfrac{1}{R_t} = \dfrac{\phi_t^{m} S_{wt}^{n}}{a}\left[\dfrac{1}{R_w} + \dfrac{S_{wb}}{S_{wt}}\left(\dfrac{1}{R_{wb}} - \dfrac{1}{R_w}\right)\right]$ |
+
+Every shaly-sand model reduces exactly to Archie when its shale term is zero; the test suite checks this,
+and checks that every returned Sw satisfies its own equation. Waxman-Smits and dual water work on total
+porosity; without core CEC, shaly estimates Qv from the logs (normalised Qv, Juhasz 1981) and bound water from
+$S_{wb} = V_{sh}\,\phi_{t,sh}/\phi_t$.
 
 ## Why the Indonesia equation?
 
@@ -124,6 +133,52 @@ than Rw, m or n. In a shaly sand, the shale-volume picks drive more of the uncer
 than the Archie parameters do. See
 [`examples/volve_uncertainty.ipynb`](examples/volve_uncertainty.ipynb).
 
+## v0.3: shaly-sand Rw, cation-exchange models, a new field and ML features
+
+**Shaly-sand-aware Rw.** In a shaly water leg the shale conducts too, so Archie's Rwa comes out
+*low*, and every Sw computed with it too low. `estimate_rw` inverts each model at Sw = 1 instead.
+On the Volve water leg (Vsh ≤ 0.4) Archie gives Rw ≈ 0.018 Ω·m and Simandoux ≈ 0.025 Ω·m, about
+40% higher:
+
+![Shale-corrected Pickett on the Volve water leg](docs/images/volve_rw_shale_corrected.png)
+
+```python
+est = sh.estimate_rw(water["RT"], water["PHIT"], water["VSH"], rsh=1.19)   # archie / simandoux / indonesia
+from shaly.plotting import pickett_interactive
+pickett_interactive(out["RT"], out["PHIT"], rw=0.0185, vsh=out["VSH"], rsh=1.19).show()
+```
+
+**Five models, four wells, one new field.** Waxman-Smits and dual water sit next to the
+Vsh-based models (`sw_models=(..., "waxman_smits", "dual_water")`, plus `temp_c` for B):
+
+![Five saturation models on four wells](docs/images/five_models_four_wells.png)
+
+* **De Ruyter P11-A-02A** (new field: a horizontal LWD well in a producing Dutch oil field): the sands read
+  oil-bearing with every model (Sw ≈ 0.15) along 404 m of the 672 m lateral, and stay pay even at seven
+  times the assumed Rw.
+* **L5-8 reality check:** the file's own 1999 wellsite answer (HILT, Rw 0.015) calls the well wet. shaly's
+  Rw (0.014) matches it and its main sand reads wet, but in the washout the cation-exchange models dip
+  below the pay cutoff. In salt-saturated brine, Qv comes out as zero, so the difference is total vs
+  effective porosity, not clay conduction.
+
+See [`examples/v03_models_and_features.ipynb`](examples/v03_models_and_features.ipynb).
+
+**Physics features for ML.** `add_physics_features` runs the interpretation per well and appends
+Vsh, PHIT, PHIE, Sw per model, model spread, BVW, BVH, log Rt, log Rwa, Rt/Rsh and neutron-density
+separation. On the FORCE 2020 lithology data (LightGBM, validated by well only), adding them helped a
+little, and not on every well:
+
+| Features | CV accuracy (98 wells, by well) | CV penalty score | Hidden test accuracy (10 wells) | Hidden test score |
+|---|---|---|---|---|
+| Raw logs + depth | 0.597 | −1.114 | 0.604 | −1.126 |
+| + shaly features | 0.619 | −1.047 | 0.626 | −1.104 |
+| + shaly features without Sw | 0.619 | −1.047 | 0.611 | −1.126 |
+
+The per-well gain is +0.05 penalty score on average (95% CI −0.02 to +0.12; 56 of 98 wells better), and 7
+of the 10 hidden wells improved. The most useful features were the per-well normalised ones, Rt/Rsh and
+Vsh, which put every well on its own shale baseline. Script:
+[`examples/ml_features_force2020.py`](examples/ml_features_force2020.py) (one seed, every 4th sample).
+
 ## Tested on other basins
 
 shaly was built on Volve, so it was also run blind on two open wells from different basins,
@@ -150,7 +205,12 @@ See [`examples/other_basins.ipynb`](examples/other_basins.ipynb).
 ## Data
 
 The demo uses well 15/9-19 SR from the Equinor **Volve** open dataset, released under the
-Equinor Open Data Licence. The notebook downloads the LAS file on first run.
+Equinor Open Data Licence. The other wells are public data from NLOG (L5-8; P11-A-02A, De Ruyter) and
+Nova Scotia (Kennetcook #2), via the community repositories
+[andymcdgeo/Petrophysics-Python-Series](https://github.com/andymcdgeo/Petrophysics-Python-Series) and
+[agile-geoscience/welly](https://github.com/agile-geoscience/welly). The ML experiment uses the
+[FORCE 2020 lithology dataset](https://github.com/bolgebrygg/Force-2020-Machine-Learning-competition)
+(NOLD 2.0 licence). Notebooks download their LAS files on first run.
 
 ## Development
 
@@ -162,9 +222,9 @@ ruff check src tests
 
 ## Roadmap
 
-* Shaly-sand-aware Rw estimation and an interactive Pickett plot
-* Waxman-Smits / dual-water
+* Bad-hole (caliper / DRHO) flag, so washouts like L5-8's are caught automatically
 * Lithology from density-neutron-PEF crossplots
+* Kerogen-corrected porosity for organic shales
 
 ## License
 

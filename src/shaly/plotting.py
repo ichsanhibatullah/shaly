@@ -50,6 +50,9 @@ def log_plot(
     if "RXO" in d:
         ax[1].semilogx(d["RXO"], z, color="#555555", lw=0.6, ls="--", label="RXO")
     ax[1].set_xlabel("Resistivity (ohm.m)")
+    rt_ok = d["RT"][d["RT"] > 0]
+    if not rt_ok.empty:  # at least 0.2-200 ohm.m so the log axis keeps decade labels
+        ax[1].set_xlim(min(0.2, float(rt_ok.min())), max(200.0, float(rt_ok.max())))
     ax[1].legend(loc="lower right", fontsize=7)
 
     ax[2].plot(d["RHOB"], z, color="#c0392b", lw=0.8)
@@ -177,3 +180,110 @@ def tornado_plot(table: pd.DataFrame, output: str = "hc_column", ax=None):
     ax.legend(fontsize=8, loc="lower right")
     ax.grid(axis="x", alpha=0.3)
     return ax
+
+
+def pickett_interactive(
+    rt: pd.Series,
+    phi: pd.Series,
+    rw: float,
+    a: float = 1.0,
+    m: float = 2.0,
+    n: float = 2.0,
+    color: pd.Series | None = None,
+    vsh: pd.Series | None = None,
+    rsh: float | None = None,
+    sw_lines: tuple[float, ...] = (1.0, 0.5, 0.3, 0.2),
+    rw_range: tuple[float, float] | None = None,
+    n_steps: int = 41,
+    title: str | None = None,
+):
+    """Interactive Pickett plot (plotly) with an Rw slider.
+
+    Points are coloured by ``color`` (Vsh by default when given) and show
+    depth, Rt and porosity on hover. The slider moves the iso-Sw lines
+    through ``rw_range`` (default Rw/5 to Rw*5, log-spaced) and shows the
+    implied Rw. When ``vsh`` and ``rsh`` are given, buttons switch between
+    raw Rt and shale-corrected Rt (``1/Rt - Vsh/Rsh`` removed, see
+    :func:`shaly.resistivity.rt_shale_corrected`), so shaly water-bearing
+    points can be read against the clean-sand lines.
+
+    Needs ``pip install shaly[interactive]`` (plotly). Returns a
+    ``plotly.graph_objects.Figure``; ``fig.show()`` in a notebook or
+    ``fig.write_html(path)`` for a standalone page.
+    """
+    try:
+        import plotly.graph_objects as go
+    except ImportError as exc:  # pragma: no cover
+        raise ImportError("pickett_interactive needs plotly: pip install shaly[interactive]") from exc
+    from .resistivity import rt_shale_corrected
+
+    rt = pd.Series(rt)
+    phi = pd.Series(phi, index=rt.index)
+    if color is None and vsh is not None:
+        color = pd.Series(vsh, index=rt.index, name="VSH")
+    ok = rt.notna() & phi.notna() & (rt > 0) & (phi > 0)
+    idx = rt.index[ok]
+    depth = np.asarray(idx, dtype=float)
+
+    def _points(x, name, visible):
+        marker = {"size": 4, "opacity": 0.6}
+        if color is not None:
+            c = pd.Series(color).reindex(idx)
+            marker.update(color=c.to_numpy(float), colorscale="Viridis", showscale=True,
+                          colorbar={"title": getattr(color, "name", "") or ""})
+        return go.Scattergl(
+            x=x, y=phi[idx].to_numpy(float), mode="markers", name=name, marker=marker,
+            visible=visible, customdata=depth,
+            hovertemplate="Depth %{customdata:.1f}<br>Rt %{x:.2f}<br>Phi %{y:.3f}<extra></extra>",
+        )
+
+    traces = [_points(rt[idx].to_numpy(float), "Rt", True)]
+    corrected = vsh is not None and rsh is not None
+    if corrected:
+        rtc = rt_shale_corrected(rt[idx], pd.Series(vsh, index=rt.index)[idx], rsh)
+        traces.append(_points(np.asarray(rtc, dtype=float), "Rt, shale-corrected", False))
+
+    p = np.logspace(-2, 0, 60)
+    lo, hi = rw_range if rw_range is not None else (rw / 5.0, rw * 5.0)
+    rws = np.unique(np.append(np.logspace(np.log10(lo), np.log10(hi), n_steps), rw))
+    palette = ["#E8622C", "#E8A33D", "#3a6ea5", "#5A4E45", "#2a9d8f"]
+
+    def _line_x(rw_val, sw):
+        return a * rw_val / (p**m * sw**n)
+
+    n_pts = len(traces)
+    for i, sw in enumerate(sw_lines):
+        traces.append(go.Scatter(
+            x=_line_x(rw, sw), y=p, mode="lines", name=f"Sw = {sw:g}",
+            line={"color": palette[i % len(palette)], "width": 2}, hoverinfo="skip",
+        ))
+    fig = go.Figure(traces)
+
+    line_ids = list(range(n_pts, n_pts + len(sw_lines)))
+    steps = []
+    for r in rws:
+        steps.append({
+            "method": "restyle",
+            "label": f"{r:.4g}",
+            "args": [{"x": [_line_x(r, sw) for sw in sw_lines]}, line_ids],
+        })
+    active = int(np.argmin(np.abs(rws - rw)))
+    fig.update_layout(
+        sliders=[{"active": active, "currentvalue": {"prefix": "Rw = ", "suffix": " ohm.m"},
+                  "pad": {"t": 40}, "steps": steps}],
+        xaxis={"type": "log", "title": "Rt (ohm.m)", "range": [-1, 3]},
+        yaxis={"type": "log", "title": "Porosity (v/v)", "range": [-2, 0]},
+        title=title or f"Pickett plot (a={a:g}, m={m:g}, n={n:g})",
+        template="simple_white", height=650, legend={"x": 0.01, "y": 0.01},
+    )
+    if corrected:
+        fig.update_layout(updatemenus=[{
+            "type": "buttons", "direction": "right", "x": 0.0, "y": 1.12, "showactive": True,
+            "buttons": [
+                {"label": "Raw Rt", "method": "restyle",
+                 "args": [{"visible": [True, False]}, [0, 1]]},
+                {"label": "Shale-corrected Rt", "method": "restyle",
+                 "args": [{"visible": [False, True]}, [0, 1]]},
+            ],
+        }])
+    return fig

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "shaly"
-version = "0.2.1"
+version = "0.3.0"
 description = "Deterministic well-log interpretation on top of lasio: Vsh, porosity, Archie / Simandoux / Indonesia Sw, cutoffs and net pay."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -23,7 +23,8 @@ dependencies = ["numpy>=1.22", "pandas>=1.4", "lasio>=0.30", "scipy>=1.9"]
 
 [project.optional-dependencies]
 plot = ["matplotlib>=3.5"]
-dev = ["pytest>=7", "pytest-cov", "matplotlib>=3.5", "ruff"]
+interactive = ["plotly>=5"]
+dev = ["pytest>=7", "pytest-cov", "matplotlib>=3.5", "plotly>=5", "ruff"]
 
 [project.urls]
 Homepage = "https://github.com/ichsanhibatullah/shaly"
